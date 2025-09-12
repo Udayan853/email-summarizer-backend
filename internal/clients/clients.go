@@ -2,9 +2,12 @@ package clients
 
 import (
 	"sync"
+	"bytes"
 	"errors"
 	"context"
 	"strings"
+	"net/http"
+	"encoding/json"
 	"encoding/base64"
 	"golang.org/x/oauth2"
 	"golang.org/x/net/html"
@@ -20,6 +23,15 @@ type MailClient struct{
 type MailContainer struct{
 	mu sync.Mutex
 	messages []string
+	Conf *config.Config
+}
+
+type SummarizeRequest struct{
+	Text string `json:"text"`
+}
+
+type SummarizeResponse struct{
+	Summary string `json:"summary"`
 }
 
 func decodeBase64(data string) string {
@@ -91,18 +103,35 @@ func parsePayload(payload *gmail.MessagePart) string{
 }
 
 func (m *MailContainer)ParseMailMessage(msg *gmail.Message){
-	parsedMessage := "Summarize this email, include subject and from in seperate lines\n"
+	parsedMessage := ""
 	for _, header := range msg.Payload.Headers{
-		if header.Name == "Subject" || header.Name == "Name"{
+		if header.Name == "Subject" || header.Name == "From"{
 			parsedMessage += header.Name + ": ";
 			parsedMessage += header.Value + "\n";
 		}
 	}
 	parsedMessage += parsePayload(msg.Payload)
 
+	req, _ := json.Marshal(&SummarizeRequest{
+		Text: parsedMessage,
+	})
+
+	response, err := http.Post(m.Conf.AI_SUMMARIZER_ADDR, "application/json", bytes.NewBuffer(req))
+	if err != nil{
+		m.Conf.Logger.Debug("Could not summarize mail", "Error", err)
+		return
+	}
+
+	summarizedMessage := SummarizeResponse{}
+	err = json.NewDecoder(response.Body).Decode(&summarizedMessage)
+	if err != nil{
+		m.Conf.Logger.Debug("JSON decoding error", "Error", err)
+		return
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.messages = append(m.messages, parsedMessage)
+	m.messages = append(m.messages, summarizedMessage.Summary)
 }
 
 func (m *MailClient) FetchMails(ctx context.Context, accessToken string, maxCount int64) ([]string, error){
@@ -121,7 +150,7 @@ func (m *MailClient) FetchMails(ctx context.Context, accessToken string, maxCoun
 		return nil, err
 	}
 
-	parsedMailContainer := &MailContainer{}
+	parsedMailContainer := &MailContainer{ Conf: m.Conf }
 	var wg sync.WaitGroup
 	for i := 0; i < int(maxCount); i++{
 		wg.Add(1)

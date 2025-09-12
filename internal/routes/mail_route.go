@@ -21,6 +21,7 @@ func (m *MailHandler) fetchMails(w http.ResponseWriter, r *http.Request){
 	}
 	mails, err := m.mclient.FetchMails(r.Context(), accessToken, 1)
 	if err != nil{
+		m.Conf.Logger.Debug("Could not fetch mails", "Error", err)
 		utils.RespondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
 		return 
 	}

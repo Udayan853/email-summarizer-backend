@@ -5,7 +5,6 @@ import (
 	"strings"
 	"net/http"
 	"encoding/json"
-	"fmt"
 )
 
 func respond(w http.ResponseWriter, statusCode int, payload any){
@@ -25,7 +24,6 @@ func RespondWithJSON(w http.ResponseWriter, statusCode int, params any){
 }
 
 func GetBearerToken(header http.Header) (string,error){
-	fmt.Println(header)
 	tokens, present := header["Authorization"]
 	if(!present){
 		return "", errors.New("Authorization header absent")

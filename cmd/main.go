@@ -10,7 +10,7 @@ func main(){
 	srv := server.NewServer()
 	app := http.Server{
 		Addr: srv.Conf.HOST_BIND_ADDR,
-		Handler: middleware.LogAllRequests(middleware.Cors(srv.Mux)),
+		Handler: middleware.Cors(middleware.LogAllRequests(srv.Mux, srv.Conf)),
 	}
 
 	srv.Conf.Logger.Info("[*] Starting API server", "HOST", srv.Conf.HOST_BIND_ADDR)
